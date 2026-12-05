@@ -286,6 +286,9 @@ private:
 	{
 		bool reset_singletouch = true;
 
+		// The indices of the contacts that were emitted in this frame.
+		std::set<usize> emitted {};
+
 		const f64 ox = m_overshoot / m_config.width;
 		const f64 oy = m_overshoot / m_config.height;
 
@@ -311,6 +314,7 @@ private:
 
 			if (!lift) {
 				this->emit_multitouch(contact);
+				emitted.insert(index);
 			} else {
 				this->lift_multitouch(index);
 
@@ -332,7 +336,7 @@ private:
 			this->lift_multitouch(index);
 
 		if (reset_singletouch) {
-			this->lift_singletouch();
+			bool handed_over = false;
 
 			// Search for a new contact to emit as singletouch events.
 			for (const contacts::Contact<f64> &contact : contacts) {
@@ -349,8 +353,20 @@ private:
 					continue;
 
 				m_single_index = index;
-				return;
+
+				// Hand over in the same frame. Lifting first would report zero fingers
+				// for one frame while this one is still down, and the touch would
+				// restart as a new one (a tap, if it lifts soon after).
+				if (emitted.count(index) > 0) {
+					this->emit_singletouch(contact);
+					handed_over = true;
+				}
+
+				break;
 			}
+
+			if (!handed_over)
+				this->lift_singletouch();
 		}
 	}
 
